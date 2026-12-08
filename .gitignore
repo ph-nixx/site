@@ -11,3 +11,4 @@ env*
 
 # artifacts
 static/output.css
+static/resume.pdf

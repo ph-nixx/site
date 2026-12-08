@@ -215,6 +215,19 @@ func Test_home_renders_the_build_log(t *testing.T) {
 }
 
 // formatDuration rounds to whole hours, never below 1, and switches to whole days once that rounds to 24 or more.
+// The test runs from cmd/web/app, where ./static/resume.pdf does not exist.
+func Test_resume_without_a_file_renders_the_404_page(t *testing.T) {
+	tmpl := template.Must(template.New("").Funcs(funcMap).ParseFS(views.FS, "*.html"))
+	rec := httptest.NewRecorder()
+	(&App{Logger: slog.New(slog.DiscardHandler), tmpl: tmpl}).Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/resume", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusNotFound)
+	}
+	if body := rec.Body.String(); !strings.Contains(body, "<title>404</title>") {
+		t.Fatalf("body is not the custom 404 page:\n%s", body)
+	}
+}
+
 func Test_formatDuration_rounds_to_hours_then_days(t *testing.T) {
 	after := time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)
 	tests := []struct {

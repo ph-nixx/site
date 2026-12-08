@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"html/template"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -80,6 +81,7 @@ func (a *App) Routes() *http.ServeMux {
 	fileServe := http.FileServer(http.Dir("./static/"))
 	mux.Handle("GET /static/", http.StripPrefix("/static", fileServe))
 	mux.HandleFunc("GET /static/icons/{ID}", a.icon)
+	mux.HandleFunc("GET /resume", a.resume)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		a.renderErr(w, r, http.StatusNotFound, nil)
 	})
@@ -113,6 +115,26 @@ func (a *App) icon(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("ETag", `"`+hex.EncodeToString(sum[:8])+`"`)
 	w.Header().Set("Cache-Control", "public, max-age=3600")
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(svg))
+}
+
+// resume serves static/resume.pdf, or the custom 404 page when the file is absent.
+func (a *App) resume(w http.ResponseWriter, r *http.Request) {
+	f, err := os.Open("./static/resume.pdf")
+	if errors.Is(err, fs.ErrNotExist) {
+		a.renderErr(w, r, http.StatusNotFound, nil)
+		return
+	}
+	if err != nil {
+		a.renderErr(w, r, http.StatusInternalServerError, err)
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		a.renderErr(w, r, http.StatusInternalServerError, err)
+		return
+	}
+	http.ServeContent(w, r, "resume.pdf", info.ModTime(), f)
 }
 
 func (a *App) renderErr(w http.ResponseWriter, r *http.Request, statusCode int, err error) {
