@@ -15,6 +15,7 @@ const INGEST_TIMEOUT = 60 * time.Second
 // The exact set is resolved during implementation.
 var reservedRepoNames = map[string]struct{}{
 	"static": {},
+	"resume": {},
 }
 
 // Verifies, decodes, filters, and hands off: responds 401 to a delivery not signed with the webhook secret, 204 to an

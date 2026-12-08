@@ -78,10 +78,9 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 
 func (a *App) Routes() *http.ServeMux {
 	mux := http.NewServeMux()
-	fileServe := http.FileServer(http.Dir("./static/"))
-	mux.Handle("GET /static/", http.StripPrefix("/static", fileServe))
+	mux.HandleFunc("GET /static/{path...}", a.static(os.DirFS("./static")))
 	mux.HandleFunc("GET /static/icons/{ID}", a.icon)
-	mux.HandleFunc("GET /resume", a.resume)
+	mux.Handle("GET /resume", http.RedirectHandler("/static/resume.pdf", http.StatusFound))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		a.renderErr(w, r, http.StatusNotFound, nil)
 	})
@@ -117,24 +116,25 @@ func (a *App) icon(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(svg))
 }
 
-// resume serves static/resume.pdf, or the custom 404 page when the file is absent.
-func (a *App) resume(w http.ResponseWriter, r *http.Request) {
-	f, err := os.Open("./static/resume.pdf")
-	if errors.Is(err, fs.ErrNotExist) {
-		a.renderErr(w, r, http.StatusNotFound, nil)
-		return
+// static serves files from root under /static/, rendering the custom error page for a missing file instead of the
+// file server's plain-text 404.
+func (a *App) static(root fs.FS) http.HandlerFunc {
+	fileServe := http.StripPrefix("/static", http.FileServerFS(root))
+	return func(w http.ResponseWriter, r *http.Request) {
+		name := r.PathValue("path")
+		if name == "" {
+			name = "."
+		}
+		if _, err := fs.Stat(root, name); err != nil {
+			if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrInvalid) {
+				a.renderErr(w, r, http.StatusNotFound, nil)
+			} else {
+				a.renderErr(w, r, http.StatusInternalServerError, err)
+			}
+			return
+		}
+		fileServe.ServeHTTP(w, r)
 	}
-	if err != nil {
-		a.renderErr(w, r, http.StatusInternalServerError, err)
-		return
-	}
-	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		a.renderErr(w, r, http.StatusInternalServerError, err)
-		return
-	}
-	http.ServeContent(w, r, "resume.pdf", info.ModTime(), f)
 }
 
 func (a *App) renderErr(w http.ResponseWriter, r *http.Request, statusCode int, err error) {

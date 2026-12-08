@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/ph-nixx/site/cmd/web/repos"
@@ -214,20 +215,47 @@ func Test_home_renders_the_build_log(t *testing.T) {
 	}
 }
 
-// formatDuration rounds to whole hours, never below 1, and switches to whole days once that rounds to 24 or more.
-// The test runs from cmd/web/app, where ./static/resume.pdf does not exist.
-func Test_resume_without_a_file_renders_the_404_page(t *testing.T) {
-	tmpl := template.Must(template.New("").Funcs(funcMap).ParseFS(views.FS, "*.html"))
+func Test_resume_redirects_to_the_static_pdf(t *testing.T) {
 	rec := httptest.NewRecorder()
-	(&App{Logger: slog.New(slog.DiscardHandler), tmpl: tmpl}).Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/resume", nil))
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("status = %d, want %d", rec.Code, http.StatusNotFound)
+	(&App{Logger: slog.New(slog.DiscardHandler)}).Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/resume", nil))
+	if rec.Code != http.StatusFound {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusFound)
 	}
-	if body := rec.Body.String(); !strings.Contains(body, "<title>404</title>") {
-		t.Fatalf("body is not the custom 404 page:\n%s", body)
+	if loc := rec.Header().Get("Location"); loc != "/static/resume.pdf" {
+		t.Fatalf("Location = %q, want %q", loc, "/static/resume.pdf")
 	}
 }
 
+func Test_static_serves_files_and_renders_the_404_page_for_missing_ones(t *testing.T) {
+	tmpl := template.Must(template.New("").Funcs(funcMap).ParseFS(views.FS, "*.html"))
+	root := fstest.MapFS{"site.css": {Data: []byte("body{}")}}
+	handler := (&App{Logger: slog.New(slog.DiscardHandler), tmpl: tmpl}).static(root)
+
+	tests := []struct {
+		path     string
+		wantCode int
+		wantBody string
+	}{
+		{"site.css", http.StatusOK, "body{}"},
+		{"resume.pdf", http.StatusNotFound, "<title>404</title>"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.path, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/static/"+tt.path, nil)
+			req.SetPathValue("path", tt.path)
+			rec := httptest.NewRecorder()
+			handler(rec, req)
+			if rec.Code != tt.wantCode {
+				t.Fatalf("status = %d, want %d", rec.Code, tt.wantCode)
+			}
+			if !strings.Contains(rec.Body.String(), tt.wantBody) {
+				t.Fatalf("body = %q, want it to contain %q", rec.Body.String(), tt.wantBody)
+			}
+		})
+	}
+}
+
+// formatDuration rounds to whole hours, never below 1, and switches to whole days once that rounds to 24 or more.
 func Test_formatDuration_rounds_to_hours_then_days(t *testing.T) {
 	after := time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)
 	tests := []struct {
@@ -294,7 +322,7 @@ func Test_mostActive_picks_the_busiest_repo_in_the_interval(t *testing.T) {
 			commit(2, "chore", after),
 			commit(2, "feat", before.Add(time.Hour)),
 		}, &termStats{
-			Project: "Site", Name: "site", Range: "30d", Commits: 3, Share: 75, Features: 2, Last: "3h",
+			Project: "Site", Name: "site", Range: "30d", Commits: 3, Share: 75, Last: "3h",
 			NameChars: 4, FlagChars: 12, FlagsAt: 400, TypedMS: 1000,
 		}},
 		{"a tie goes to the newest commit", []repos.ConventionalCommit{
@@ -303,13 +331,13 @@ func Test_mostActive_picks_the_busiest_repo_in_the_interval(t *testing.T) {
 			commit(2, "fix", before.Add(-time.Hour)),
 			commit(2, "feat", before.Add(-10*day)),
 		}, &termStats{
-			Project: "Pool", Name: "pool", Range: "30d", Commits: 2, Share: 50, Features: 1, Last: "1h",
+			Project: "Pool", Name: "pool", Range: "30d", Commits: 2, Share: 50, Last: "1h",
 			NameChars: 4, FlagChars: 12, FlagsAt: 400, TypedMS: 1000,
 		}},
 		{"a commit at before counts", []repos.ConventionalCommit{
 			commit(1, "docs", before),
 		}, &termStats{
-			Project: "Site", Name: "site", Range: "30d", Commits: 1, Share: 100, Features: 0, Last: "1h",
+			Project: "Site", Name: "site", Range: "30d", Commits: 1, Share: 100, Last: "1h",
 			NameChars: 4, FlagChars: 12, FlagsAt: 400, TypedMS: 1000,
 		}},
 		{"no commits in the interval", []repos.ConventionalCommit{

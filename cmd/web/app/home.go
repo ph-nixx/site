@@ -32,13 +32,12 @@ type logEntry struct {
 
 // The hero terminal's readout of the most active project over TERM_RANGE.
 type termStats struct {
-	Project  string // the repo's Title, typed as the command
-	Name     string // the repo's Name: the typed Title links to its route, /{Name}
-	Range    string // formatDuration of the interval, e.g. "30d": typed as the --range flag
-	Commits  int    // its commits within the range
-	Share    int    // Commits as a whole percent of every repo's commits within the range
-	Features int    // its "feat" commits within the range
-	Last     string // formatDuration from its newest commit to before, e.g. "3h": rendered as "last commit 3h ago"
+	Project string // the repo's Title, typed as the command
+	Name    string // the repo's Name: the typed Title links to its route, /{Name}
+	Range   string // formatDuration of the interval, e.g. "30d": typed as the --range flag
+	Commits int    // its commits within the range
+	Share   int    // Commits as a whole percent of every repo's commits within the range
+	Last    string // formatDuration from its newest commit to before, e.g. "3h": rendered as "last commit 3h ago"
 
 	// Typing choreography, rendered into inline CSS custom properties.
 	NameChars int // characters in Project: the name span's --term-n
@@ -87,10 +86,10 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 // mostActive picks the repo with the most commits timestamped in (after, before] (ties go to the newest commit) and returns its stats, or nil if none.
 func mostActive(rs *repos.Repos, after, before time.Time) *termStats {
 	type tally struct {
-		id                int64
-		title, name       string
-		commits, features int
-		newest            time.Time
+		id          int64
+		title, name string
+		commits     int
+		newest      time.Time
 	}
 	tallies := map[int64]*tally{}
 	total := 0
@@ -111,9 +110,6 @@ func mostActive(rs *repos.Repos, after, before time.Time) *termStats {
 			tallies[c.RepoID] = t
 		}
 		t.commits++
-		if c.Type == "feat" {
-			t.features++
-		}
 		total++
 	}
 
@@ -141,7 +137,6 @@ func mostActive(rs *repos.Repos, after, before time.Time) *termStats {
 		Range:     span,
 		Commits:   best.commits,
 		Share:     int(math.Round(float64(best.commits) * 100 / float64(total))),
-		Features:  best.features,
 		Last:      formatDuration(best.newest, before),
 		NameChars: nameChars,
 		FlagChars: flagChars,
