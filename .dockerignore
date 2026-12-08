@@ -13,6 +13,7 @@ tailwind
 # artifacts
 docs
 fly.toml
+static/output.css
 
 # tests
 **/*_test.go
