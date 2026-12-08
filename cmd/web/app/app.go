@@ -15,6 +15,7 @@ import (
 
 	"github.com/google/go-github/v91/github"
 	"github.com/ph-nixx/site/cmd/web/repos"
+	"github.com/ph-nixx/site/views"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -36,7 +37,7 @@ type navData struct {
 var funcMap = template.FuncMap{"colSpan": colSpan}
 
 func New(ctx context.Context, logger *slog.Logger) (*App, error) {
-	tmpl, err := template.New("").Funcs(funcMap).ParseGlob("./views/*.html")
+	tmpl, err := template.New("").Funcs(funcMap).ParseFS(views.FS, "*.html")
 	if err != nil {
 		return nil, err
 	}

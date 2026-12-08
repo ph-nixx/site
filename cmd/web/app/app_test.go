@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/ph-nixx/site/cmd/web/repos"
+	"github.com/ph-nixx/site/views"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -174,7 +175,7 @@ func Test_home_renders_the_build_log(t *testing.T) {
 		return string(b)
 	}
 	day := time.Date(2026, 10, 25, 12, 0, 0, 0, time.UTC)
-	tmpl := template.Must(template.New("").Funcs(funcMap).ParseGlob("../../../views/*.html"))
+	tmpl := template.Must(template.New("").Funcs(funcMap).ParseFS(views.FS, "*.html"))
 	discard := slog.New(slog.DiscardHandler)
 
 	tests := []struct {

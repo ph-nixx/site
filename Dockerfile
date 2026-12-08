@@ -12,5 +12,4 @@ FROM gcr.io/distroless/static-debian13
 WORKDIR /app
 COPY --from=builder /run-app /usr/local/bin/run-app
 COPY --from=builder /usr/src/app/static ./static
-COPY --from=builder /usr/src/app/views ./views
 CMD ["/usr/local/bin/run-app"]
